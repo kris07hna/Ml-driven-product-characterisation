@@ -27,10 +27,10 @@ Machine Learning: Concepts & Applications – E-commerce Product Category Predic
 - Apply ML concepts (TF-IDF, Naive Bayes)  
 - Improve e-commerce catalog management  
 
-**Dataset Used:**  
-- Product dataset with 20,000+ products
-- 203 unique categories
-- Product names and categories  
+**How to Use:**  
+1. Upload your CSV dataset above
+2. Ensure it has 'product_name' and 'product_category' columns
+3. Explore single predictions, batch processing, and insights
 
 **ML Concepts Used:**  
 - TF-IDF Vectorization  
@@ -51,13 +51,26 @@ st.markdown("*An ML-powered app to classify products into categories.*")
 # LOAD DATA
 # ---------------------------
 @st.cache_data
-def load_data():
+def load_default_data():
+    # Try multiple possible dataset files
+    possible_files = ["product_datas (1).csv", "sample_dataset.csv"]
+    
+    for filename in possible_files:
+        try:
+            df = pd.read_csv(filename)
+            return df, f"Dataset '{filename}' loaded successfully!"
+        except FileNotFoundError:
+            continue
+    
+    return None, "No default dataset found"
+
+@st.cache_data
+def load_uploaded_data(uploaded_file):
     try:
-        df = pd.read_csv("product_datas (1).csv")
-        return df
-    except FileNotFoundError:
-        st.error("Dataset file 'product_datas (1).csv' not found. Please make sure the file is in the same directory as the app.")
-        return None
+        df = pd.read_csv(uploaded_file)
+        return df, "Uploaded dataset loaded successfully!"
+    except Exception as e:
+        return None, f"Error loading file: {str(e)}"
 
 @st.cache_data
 def train_model(df):
@@ -112,8 +125,64 @@ def train_model(df):
     
     return model, X_test, y_test, y_pred
 
-# Load data
-df = load_data()
+# ---------------------------
+# MAIN APPLICATION LOGIC
+# ---------------------------
+
+# File upload section
+st.subheader("📂 Upload Dataset")
+uploaded_file = st.file_uploader(
+    "Upload a CSV file with columns: 'product_name' and 'product_category'", 
+    type=["csv"],
+    help="Your CSV should have at least 2 columns: 'product_name' and 'product_category'"
+)
+
+# Try to load data (either uploaded or default)
+df = None
+status_message = ""
+
+if uploaded_file is not None:
+    df, status_message = load_uploaded_data(uploaded_file)
+    if df is not None:
+        st.success(status_message)
+    else:
+        st.error(status_message)
+else:
+    # Try to load default dataset
+    df, status_message = load_default_data()
+    if df is not None:
+        if "sample_dataset.csv" in status_message:
+            st.info(f"🎯 **Demo Mode**: {status_message}")
+            st.warning("📝 This is a demo dataset with 50+ sample products. Upload your own data for real predictions!")
+        else:
+            st.info(f"ℹ️ {status_message}")
+    else:
+        st.warning("⚠️ No dataset found. Please upload your own dataset above.")
+        st.info("💡 **Expected CSV format:**")
+        st.code("""product_name,product_category
+Women's Cotton T-shirt,Clothing
+Wooden Coffee Table,Furniture
+Samsung Galaxy Phone,Electronics""")
+
+# Validate dataset structure
+if df is not None:
+    required_columns = ['product_name', 'product_category']
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    
+    if missing_columns:
+        st.error(f"❌ Missing required columns: {missing_columns}")
+        st.info("Please ensure your CSV has columns: 'product_name' and 'product_category'")
+        df = None
+    elif len(df) < 10:
+        st.warning("⚠️ Dataset is too small. Need at least 10 samples for meaningful training.")
+        df = None
+    else:
+        # Check for minimum samples per category
+        category_counts = df['product_category'].value_counts()
+        categories_with_single_sample = sum(category_counts == 1)
+        if categories_with_single_sample == len(category_counts):
+            st.error("❌ All categories have only 1 sample. Need at least 2 samples per category for training.")
+            df = None
 
 if df is not None:
     # Display dataset info
@@ -313,5 +382,66 @@ if df is not None:
             st.error(f"Error calculating statistics: {str(e)}")
 
 else:
-    st.error("Unable to load the dataset. Please check if 'product_datas (1).csv' exists in the current directory.")
-    st.info("You can upload your own dataset using the file uploader in the sidebar once the main dataset is available.")
+    st.info("👆 **Please upload a dataset to get started!**")
+    
+    # Show example of what the app can do
+    st.markdown("---")
+    st.subheader("🎯 What This App Can Do")
+    
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        st.markdown("""
+        **🔍 Single Prediction**
+        - Enter a product name
+        - Get instant category prediction
+        - See confidence scores
+        - View top 3 predictions
+        """)
+    
+    with col2:
+        st.markdown("""
+        **📊 Batch Processing**
+        - Upload CSV files
+        - Process multiple products
+        - Download results
+        - Bulk categorization
+        """)
+    
+    with col3:
+        st.markdown("""
+        **📈 Model Insights**
+        - Performance metrics
+        - Confusion matrix
+        - Feature importance
+        - Data visualizations
+        """)
+    
+    # Sample data preview
+    st.subheader("📋 Sample Data Format")
+    sample_data = pd.DataFrame({
+        'product_name': [
+            'Apple iPhone 13 Pro Max',
+            'Nike Air Max Sneakers',
+            'Samsung 4K Smart TV',
+            'Dell XPS Laptop',
+            'Wooden Coffee Table'
+        ],
+        'product_category': [
+            'Electronics',
+            'Footwear',
+            'Electronics',
+            'Computers',
+            'Furniture'
+        ]
+    })
+    st.dataframe(sample_data, use_container_width=True)
+    
+    # Create sample CSV download
+    sample_csv = sample_data.to_csv(index=False)
+    st.download_button(
+        label="📥 Download Sample CSV",
+        data=sample_csv,
+        file_name="sample_product_data.csv",
+        mime="text/csv"
+    )
